@@ -1,55 +1,128 @@
-public abstract class Account {
+import java.util.ArrayList;
+import java.util.List;
 
-    // 1. 필드
-    private String accountId;       // 계정 아이디
-    private String passwordHash;    // 비밀번호 해시
-    private String name;            // 이름
-    private String address;         // 주소
-    private String phoneNumber;     // 전화번호
+public final class Account {
+    private final String accountId;
+    private String passwordHash;
+    private String name;
 
-
-    // 2. 생성자
-    public Account(String accountId, String passwordHash,
-                   String name, String address,
-                   String phoneNumber) {
-
-        this.accountId = accountId;
-        this.passwordHash = passwordHash;
+    Account(String id, String password, String name) {
+        if (id.isBlank() || password.isBlank() || name.isBlank())
+            throw new IllegalArgumentException("아이디, 비밀번호, 이름을 입력하세요.");
+        accountId = id;
+        passwordHash = digest(password);
         this.name = name;
-        this.address = address;
-        this.phoneNumber = phoneNumber;
+    }
+    private static String digest(String value) {
+        try {
+            return java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+    public String getAccountId() { return accountId; }
+    public String getName() { return name; }
+    public boolean verifyPassword(String password) { return passwordHash.equals(digest(password)); }
+    public void changePassword(String current, String replacement) {
+        if (!verifyPassword(current) || replacement.isBlank())
+            throw new IllegalArgumentException("현재 비밀번호와 새 비밀번호를 확인하세요.");
+        passwordHash = digest(replacement);
+    }
+    public void changeName(String name) {
+        if (name.isBlank()) throw new IllegalArgumentException("이름을 입력하세요.");
+        this.name = name;
     }
 
+    private long points, totalPurchaseAmount;
+    private MembershipGrade grade = NormalGrade.INSTANCE;
+    private final Cart cart = new Cart();
+    private final List<Order> orders = new ArrayList<>();
 
-    // 3. 추상 메서드
-    // 계정 유형 확인
-    public abstract String checkAccountType();
+    long getPoints() { return points; }
+    long getTotalPurchaseAmount() { return totalPurchaseAmount; }
+    MembershipGrade getMembershipGrade() { return grade; }
+    Cart getCart() { return cart; }
 
-
-    // 4. Getter
-    public String getAccountId() {
-        return accountId;
+    void addToCart(Product product, int quantity) {
+        checkSeller(product);
+        cart.addItem(product, quantity);
     }
 
-    public String getName() {
-        return name;
+    private void checkSeller(Product product) {
+        if (accountId.equals(product.getSellerId())) {
+            throw new IllegalArgumentException("내가 등록한 상품은 구매할 수 없습니다.");
+        }
     }
 
-    public String getAddress() {
-        return address;
+    private Order prepareProduct(Product product, int quantity) {
+        checkSeller(product);
+        product.checkStock(quantity);
+        return new Order(orders.size() + 1, this, List.of(new OrderItem(product, quantity)));
     }
 
-    public String getPhoneNumber() {
-        return phoneNumber;
+    private Order prepareCart() {
+        List<OrderItem> items = new ArrayList<>();
+        for (CartItem item : cart.getItems()) {
+            checkSeller(item.product());
+            item.product().checkStock(item.quantity());
+            items.add(new OrderItem(item.product(), item.quantity()));
+        }
+        return new Order(orders.size() + 1, this, items);
     }
 
-
-    // 5. 회원 정보 수정
-    public void updateAddress(String address) {
-        this.address = address;
+    String quoteProduct(Product product, int quantity) {
+        return prepareProduct(product, quantity).quote();
     }
 
-    public void updatePhoneNumber(String phoneNumber) {
-        this.phoneNumber = phoneNumber;
+    String quoteCart() { return prepareCart().quote(); }
+
+    String buyProduct(Product product, int quantity) {
+        Order order = prepareProduct(product, quantity);
+        order.confirm();
+        return order.toString();
+    }
+
+    String buyCart() {
+        Order order = prepareCart();
+        order.confirm();
+        cart.clear();
+        return order.toString();
+    }
+
+    List<String> orderSummaries() {
+        return orders.stream().map(Order::toString).toList();
+    }
+
+    String orderDetails(int id) {
+        Order order = findOrder(id);
+        StringBuilder detail = new StringBuilder(order.toString()).append("\n").append(order.quote());
+        for (OrderItem item : order.getItems()) detail.append("\n  ").append(item);
+        return detail.toString();
+    }
+
+    void cancelOrder(int id) { findOrder(id).cancel(); }
+
+    private Order findOrder(int id) {
+        if (id <= 0 || id > orders.size()) throw new IllegalArgumentException("내 주문 번호를 확인하세요.");
+        return orders.get(id - 1);
+    }
+
+    void record(Order order) {
+        orders.add(order);
+        points += order.getPoints();
+        totalPurchaseAmount += order.getTotal();
+        updateGrade();
+    }
+
+    void reverse(Order order) {
+        points -= order.getPoints();
+        totalPurchaseAmount -= order.getTotal();
+        updateGrade();
+    }
+
+    private void updateGrade() {
+        grade = totalPurchaseAmount >= 100_000 ? GoldGrade.INSTANCE
+                : totalPurchaseAmount >= 50_000 ? SilverGrade.INSTANCE : NormalGrade.INSTANCE;
     }
 }
