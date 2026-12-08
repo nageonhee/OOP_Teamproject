@@ -5,6 +5,10 @@ public final class Account {
     private final String accountId;
     private String passwordHash;
     private String name;
+    private long points, totalPurchaseAmount;
+    private MembershipGrade grade = NormalGrade.INSTANCE;
+    private final Cart cart = new Cart();
+    private final List<Order> orders = new ArrayList<>();
 
     Account(String id, String password, String name) {
         if (id.isBlank() || password.isBlank() || name.isBlank())
@@ -33,12 +37,6 @@ public final class Account {
         if (name.isBlank()) throw new IllegalArgumentException("이름을 입력하세요.");
         this.name = name;
     }
-
-    private long points, totalPurchaseAmount;
-    private MembershipGrade grade = NormalGrade.INSTANCE;
-    private final Cart cart = new Cart();
-    private final List<Order> orders = new ArrayList<>();
-
     long getPoints() { return points; }
     long getTotalPurchaseAmount() { return totalPurchaseAmount; }
     MembershipGrade getMembershipGrade() { return grade; }

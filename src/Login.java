@@ -1,73 +1,64 @@
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Scanner;
 
-public class Login {
+final class Login {
+    private final Map<String, Account> accounts = new LinkedHashMap<>();
 
-    private Scanner sc;
-    private AccountDB accountDB;
-
-    public Login(AccountDB accountDB) {
-        this.sc = new Scanner(System.in);
-        this.accountDB = accountDB;
+    void run(ProductDB products, Scanner input) {
+        while (true) {
+            TerminalScreen.show("쇼핑몰", List.of("1. 로그인", "2. 회원가입", "3. 종료"));
+            try {
+                switch (TerminalScreen.read(input, "메뉴 선택")) {
+                    case "3", "0" -> { return; }
+                    case "1" -> {
+                        TerminalScreen.show("로그인", List.of("아이디와 비밀번호를 입력하세요."));
+                        Account current = authenticate(read(input, "아이디"), read(input, "비밀번호"));
+                        new ShopMenu(current, products, input).run();
+                    }
+                    case "2" -> {
+                        TerminalScreen.show("회원가입", List.of("새 계정 정보를 입력하세요."));
+                        String id = read(input, "아이디");
+                        String name = read(input, "이름");
+                        register(id, read(input, "비밀번호"), name);
+                        TerminalScreen.show("회원가입", List.of("가입 완료. 로그인해 주세요."));
+                        TerminalScreen.pause(input);
+                    }
+                    default -> {
+                        TerminalScreen.show("안내", List.of("메뉴 번호를 확인해 주세요."));
+                        TerminalScreen.pause(input);
+                    }
+                }
+            } catch (IllegalArgumentException | ArithmeticException error) {
+                TerminalScreen.show("입력 확인", List.of(error.getMessage()));
+                TerminalScreen.pause(input);
+            } catch (NoSuchElementException end) {
+                return;
+            }
+        }
     }
 
-    // 로그인 실행
-    public void login() {
-
-        System.out.println("\n===== 로그인 =====");
-
-        System.out.print("아이디: ");
-        String accountId = sc.nextLine();
-
-        System.out.print("비밀번호: ");
-        String password = sc.nextLine();
-
-        // 계정 DB에서 계정 검색
-        Account account = accountDB.findAccount(accountId);
-
-        // 계정 존재 여부 및 비밀번호 확인
-        if (account == null || !account.login(accountId, password)) {
-            System.out.println("로그인에 실패했습니다.");
-            return;
+    Account register(String id, String password, String name) {
+        Account account = new Account(id.trim(), password, name.trim());
+        if (accounts.putIfAbsent(account.getAccountId(), account) != null) {
+            throw new IllegalArgumentException("이미 사용 중인 아이디입니다.");
         }
+        return account;
+    }
 
-        System.out.println("로그인 성공!");
+    boolean hasAccount(String id) { return accounts.containsKey(id); }
 
-        // 계정 유형에 따른 메뉴 실행
-        Menu menu;
-
-        if (account instanceof Admin) {
-
-            menu = new AdminMenu((Admin) account, sc);
-
-        } else if (account instanceof Member) {
-
-            menu = new UserMenu((Member) account, sc);
-
-        } else {
-
-            System.out.println("확인할 수 없는 계정입니다.");
-            return;
+    private Account authenticate(String id, String password) {
+        Account account = accounts.get(id.trim());
+        if (account == null || !account.verifyPassword(password)) {
+            throw new IllegalArgumentException("아이디 또는 비밀번호를 확인하세요.");
         }
+        return account;
+    }
 
-        // 메뉴 실행
-        while (true) {
-
-            menu.displayMenu();
-
-            int choice;
-
-            try {
-                choice = Integer.parseInt(sc.nextLine());
-            } catch (NumberFormatException e) {
-                System.out.println("숫자를 입력해 주세요.");
-                continue;
-            }
-
-            menu.handleInput(choice);
-
-            if (choice == 0) {
-                break;
-            }
-        }
+    private static String read(Scanner input, String label) {
+        return TerminalScreen.read(input, label);
     }
 }
