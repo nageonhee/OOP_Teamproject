@@ -40,6 +40,7 @@ public class Order {
         member.reverse(this);
         cancelled = true;
     }
+    public boolean isCancelled() { return cancelled; }
     public int getId() { return id; }
     public long getTotal() { return total; }
     public long getPaid() { return paid; }

@@ -89,7 +89,7 @@ public final class Account {
     }
 
     List<String> orderSummaries() {
-        return orders.stream().map(Order::toString).toList();
+        return orders.stream().filter(order -> !order.isCancelled()).map(Order::toString).toList();
     }
 
     String orderDetails(int id) {
@@ -103,7 +103,9 @@ public final class Account {
 
     private Order findOrder(int id) {
         if (id <= 0 || id > orders.size()) throw new IllegalArgumentException("내 주문 번호를 확인하세요.");
-        return orders.get(id - 1);
+        Order order = orders.get(id - 1);
+        if (order.isCancelled()) throw new IllegalArgumentException("이미 취소된 주문입니다.");
+        return order;
     }
 
     void record(Order order) {
